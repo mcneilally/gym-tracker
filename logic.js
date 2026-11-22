@@ -502,6 +502,68 @@
     out.skipped = skipped; return out;
   }
 
+
+  function cableCurl() {
+    var e = makeExercise({ exercise: 'Single-arm cable curl', sets: 3, reps: '10-12', weight: 10, type: 'upper', muscle: 'Biceps, long head', rest: 60,
+      notes: 'Face away, split stance, elbow slightly behind body, no swinging. Per arm.' });
+    e.video = youtubeSearchUrl('bayesian cable curl'); return e;
+  }
+  function overheadCableExt() {
+    var e = makeExercise({ exercise: 'Overhead cable extension (rope)', sets: 3, reps: '10-12', weight: 15, type: 'upper', muscle: 'Triceps', rest: 75,
+      notes: 'Face away, elbows by ears, full stretch, no flaring.' });
+    e.video = youtubeSearchUrl('overhead cable rope extension'); return e;
+  }
+  function cablePushdown() {
+    var e = makeExercise({ exercise: 'Single-arm cable pushdown', sets: 3, reps: '10-12', weight: 10, type: 'upper', muscle: 'Triceps', rest: 60,
+      notes: 'Elbow pinned to side, squeeze at bottom. Per arm.' });
+    e.video = youtubeSearchUrl('single arm cable tricep pushdown'); return e;
+  }
+  /* Replace one named exercise on the first matching day. New id so history stays separate. */
+  function swapOnDay(days, dayRe, oldRe, makeNew, changes, note) {
+    var out = null;
+    (days || []).some(function (d) {
+      if (!dayRe.test(d.name || '') || !d.exercises) return false;
+      for (var i = 0; i < d.exercises.length; i++) {
+        var o = d.exercises[i];
+        if (!oldRe.test(o.name || '')) continue;
+        var n = makeNew();
+        if (n.blockStart == null) n.blockStart = n.weight;
+        n.nextReps = n.repMin;
+        d.exercises[i] = n;
+        var c = { id: newId('c'), date: Date.now(), exId: n.id, exName: n.name, kind: 'swapped', source: 'coach',
+          note: note || ('Swapped from ' + o.name),
+          before: { weight: o.weight, reps: o.nextReps != null ? o.nextReps : o.repMin, sets: o.sets },
+          after: { weight: n.weight, reps: n.nextReps != null ? n.nextReps : n.repMin, sets: n.sets }, undone: false, noUndo: true };
+        (changes || []).push(c); out = c; return true;
+      }
+      return false;
+    });
+    return out;
+  }
+  /* 22 Nov weekly review: cable curl + cable triceps swaps, lateral raise back to 10, next session = missed Pull A. */
+  function review1122(state) {
+    if (!state) return state;
+    var days = (state.program || {}).days || [];
+    var changes = state.changes = state.changes || [];
+    swapOnDay(days, /Push A/i, /skull crushers/i, overheadCableExt, changes, 'Swapped from Skull crushers (EZ bar)');
+    swapOnDay(days, /Push B/i, /tricep dips/i, cablePushdown, changes, 'Swapped from Tricep dips');
+    swapOnDay(days, /Pull B/i, /^hammer curl$/i, cableCurl, changes, 'Swapped from Hammer curl');
+    (days).forEach(function (d) { (d.exercises || []).forEach(function (e) {
+      if (!/^dumbbell lateral raise$/i.test(e.name || '') || +e.weight !== 12) return;
+      var before = { weight: e.weight, reps: e.nextReps != null ? e.nextReps : e.repMin, sets: e.sets };
+      e.weight = 10;
+      changes.push({ id: newId('c'), date: Date.now(), exId: e.id, exName: e.name, kind: 'corrected', source: 'coach', before: before, after: targetOf(e), undone: false });
+    }); });
+    var week = state.week, since = state.phaseSince || 0;
+    var pullADone = (state.sessions || []).some(function (s) {
+      return s.week === week && (s.date || 0) >= since && /Pull A/i.test(s.dayName || '');
+    });
+    if (!pullADone) {
+      for (var i = 0; i < days.length; i++) if (/Pull A/i.test(days[i].name || '')) { state.nextDayIdx = i; break; }
+    }
+    return state;
+  }
+
   /* One-time migration: round dumbbell targets down to even kg */
   function evenDumbbells(days, changes) {
     var out = [];
@@ -569,18 +631,18 @@
       { id: newId('d'), name: 'Push A – Heavy', weekday: 0, exercises: [
         take('Barbell bench press'), take('Incline dumbbell press'),
         take('Seated dumbbell shoulder press', { s: 3, r: '8-10', w: 20, t: 'upper', m: 'Shoulders, triceps', rest: 120, q: 'Seated dumbbell shoulder press', note: 'Weight per dumbbell. Bench upright. Rest 90–120s.' }),
-        take('Dumbbell lateral raise'), take('Skull crushers (EZ bar)'),
+        take('Dumbbell lateral raise'), take('Overhead cable extension (rope)', { s: 3, r: '10-12', w: 15, t: 'upper', m: 'Triceps', rest: 75, q: 'overhead cable rope extension', note: 'Face away, elbows by ears, full stretch, no flaring.' }),
         take('Leg extension', { s: 2, r: '12', w: 50, finisher: true, note: FN + 'Smooth, pain-free range. Rest 60s.' })] },
       { id: newId('d'), name: 'Pull A – Heavy', weekday: 1, exercises: [
         take('Plate-loaded chest-supported row'), take('Wide lat pulldown'), take('Rear delt fly'), take('Dumbbell bicep curl'),
         take('Leg curl', { s: 2, r: '12', w: 55, finisher: true, note: FN + 'Machine. Rest 60s.' })] },
       { id: newId('d'), name: 'Push B – Volume', weekday: 3, exercises: [
-        take('Flat dumbbell bench press'), flyEx, cabLat, take('Tricep dips'),
+        take('Flat dumbbell bench press'), flyEx, cabLat, take('Single-arm cable pushdown', { s: 3, r: '10-12', w: 10, t: 'upper', m: 'Triceps', rest: 60, q: 'single arm cable tricep pushdown', note: 'Elbow pinned to side, squeeze at bottom. Per arm.' }),
         take('Leg press (volume)', { s: 2, r: '12', w: 120, finisher: true, note: FN + 'Controlled, no deep knee bend. Rest 90s.' })] },
       { id: newId('d'), name: 'Pull B – Volume', weekday: 4, exercises: [
         take('Seated cable row'), take('Chest-supported dumbbell row', { w: Math.min(28, evenDown((pool[normName('Chest-supported dumbbell row')] || {}).weight || 28)) || 28 }),
         take('Close-grip pulldown', { s: 3, r: '10', w: 60, t: 'upper', m: 'Lats, mid back, biceps', rest: 90, q: 'Close grip lat pulldown', note: 'V-handle or close grip. Rest 90s.' }),
-        take('Hammer curl', { s: 3, r: '10', w: 14, t: 'upper', m: 'Biceps, forearms', rest: 60, q: 'Dumbbell hammer curl', note: 'Weight per dumbbell. Rest 60s.' }),
+        take('Single-arm cable curl', { s: 3, r: '10-12', w: 10, t: 'upper', m: 'Biceps, long head', rest: 60, q: 'bayesian cable curl', note: 'Face away, split stance, elbow slightly behind body, no swinging. Per arm.' }),
         take('Calf raise', { s: 2, r: '12', w: 40, finisher: true, note: FN + 'Machine. Rest 45–60s.' }),
         take('Barbell hip thrust', { s: 2, r: '10', w: 42.5, finisher: true, note: FN + 'Machine. Rest 90s.' })] }
     ];
@@ -684,6 +746,6 @@
     applySuggestion: applySuggestion, isApplied: isApplied, describeChange: describeChange, bestWorkingWeight: bestWorkingWeight, nextBlockWeight: nextBlockWeight,
     builtinAlastairBlock1: builtinAlastairBlock1, pushPullDays: pushPullDays, migratePushPull: migratePushPull, legsBack: legsBack, machineLegs: machineLegs, visibleExercises: visibleExercises,
     historyFor: historyFor, suggestFor: suggestFor, metaOf: metaOf, applyForExercise: applyForExercise, applySessionSuggestions: applySessionSuggestions,
-    changeIsCurrent: changeIsCurrent, undoChange: undoChange, rolloverBlock: rolloverBlock, findExercise: findExercise, suggest: suggest, nextWeightFor: nextWeightFor, snapStacks: snapStacks, stackOf: stackOf, STACKS: STACKS, fixLateralRaise: fixLateralRaise, swapBentOverRow: swapBentOverRow, evenDumbbells: evenDumbbells, swapAlt: swapAlt, addFlyAlt: addFlyAlt, isDumbbell: isDumbbell, chestRow: chestRow, sessionE1RM: sessionE1RM, trend: trend, csvEscape: csvEscape };
+    changeIsCurrent: changeIsCurrent, undoChange: undoChange, rolloverBlock: rolloverBlock, findExercise: findExercise, suggest: suggest, nextWeightFor: nextWeightFor, snapStacks: snapStacks, stackOf: stackOf, STACKS: STACKS, review1122: review1122, cableCurl: cableCurl, overheadCableExt: overheadCableExt, cablePushdown: cablePushdown, fixLateralRaise: fixLateralRaise, swapBentOverRow: swapBentOverRow, evenDumbbells: evenDumbbells, swapAlt: swapAlt, addFlyAlt: addFlyAlt, isDumbbell: isDumbbell, chestRow: chestRow, sessionE1RM: sessionE1RM, trend: trend, csvEscape: csvEscape };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GymLogic = api;
 })(typeof self !== 'undefined' ? self : this);
