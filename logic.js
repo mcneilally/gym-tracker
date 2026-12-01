@@ -285,8 +285,8 @@
 
   /* ---------- Phases: 4-week blocks (3 build + 1 deload) ---------- */
   var PHASE_WEEKS = 4;
-  function phaseType(week) { return week >= PHASE_WEEKS ? 'deload' : 'build'; }
-  function phaseLabel(p) { return 'Block ' + p.block + ' · Week ' + p.week + ' of ' + PHASE_WEEKS + ' · ' + (phaseType(p.week) === 'deload' ? 'Deload' : 'Build'); }
+  function phaseType(week, opts) { if (opts && opts.holdDeload) return 'build'; return week >= PHASE_WEEKS ? 'deload' : 'build'; }
+  function phaseLabel(p, opts) { return 'Block ' + p.block + ' · Week ' + p.week + ' of ' + PHASE_WEEKS + ' · ' + (phaseType(p.week, opts) === 'deload' ? 'Deload' : 'Build'); }
   function phaseFromWeek(week) { week = Math.max(1, parseInt(week, 10) || 1); return { block: Math.floor((week - 1) / PHASE_WEEKS) + 1, week: ((week - 1) % PHASE_WEEKS) + 1 }; }
     /* A full week is done when every programme day has been logged in that (absolute) week, since the phase last changed. */
   function weekDaysDone(sessions, week, since) {

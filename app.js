@@ -7,7 +7,7 @@
   /* ============ state ============ */
   function defaults() {
     return { v: 2, program: { name: 'My programme', days: [] }, week: 1, nextDayIdx: 0, sessions: [], active: null, changes: [], phaseSince: 0,
-      videos: {}, settings: { name: 'Alastair', restOn: true, restSecs: 90, sound: true, step: 2.5, autoApply: true, autoPhase: true, legsPaused: false }, lastBackup: 0, seeded: false, created: Date.now() };
+      videos: {}, settings: { name: 'Alastair', restOn: true, restSecs: 90, sound: true, step: 2.5, autoApply: true, autoPhase: true, holdDeload: false, legsPaused: false }, lastBackup: 0, seeded: false, created: Date.now() };
   }
   function normalise(s) {
     var d = defaults();
@@ -77,6 +77,13 @@
     if (!s.migrations.stacks1118) { L.snapStacks((s.program || {}).days, s.sessions, s.changes); s.migrations.stacks1118 = true; }
     if (!s.migrations.review1122) { L.review1122(s); s.migrations.review1122 = true; }
     if (!s.migrations.review1201) { L.review1201(s); s.migrations.review1201 = true; }
+    if (!s.migrations.holdDeload1) {
+      if (/Push\/Pull/.test((s.program || {}).name || '')) {
+        s.settings.holdDeload = true;
+        s.changes.push({ id: L.newId('c'), date: Date.now(), exId: '', exName: 'Programme', kind: 'programme', source: 'coach', note: 'Deload on hold – week 4 stays a build week at current weights. Turn off “Hold deload” in Profile when you want the light week.', before: {}, after: {}, undone: false, noUndo: true });
+      }
+      s.migrations.holdDeload1 = true;
+    }
     return s;
   }
   function load() { try { return normalise(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return defaults(); } }
@@ -117,7 +124,9 @@
   function historyFor(name) { return L.historyFor(state.sessions, name, false); }
   function coachHist(name) { return L.historyFor(state.sessions, name, true, phase().block); } // deload weeks never drive the coach
   function phase() { return L.phaseFromWeek(state.week); }
-  function isDeloadNow() { return L.phaseType(phase().week) === 'deload'; }
+  function phaseOpts() { return { holdDeload: !!state.settings.holdDeload }; }
+  function isDeloadNow() { return L.phaseType(phase().week, phaseOpts()) === 'deload'; }
+  function phaseLabelNow(p) { return L.phaseLabel(p || phase(), phaseOpts()); }
   function wkTxt(absWeek) { var p = L.phaseFromWeek(absWeek); return 'B' + p.block + ' Wk ' + p.week; }
   function logChanges(list) { if (list && list.length) { state.changes = state.changes.concat(list).slice(-150); } }
   /* move to another week; crossing into a new block raises every exercise's starting weight */
@@ -129,7 +138,7 @@
   }
   function phaseBannerHTML() {
     var p = phase(), dl = isDeloadNow(), done = L.weekDaysDone(state.sessions, state.week, state.phaseSince), need = days().length;
-    return '<div class="banner phase ' + (dl ? 'deload' : 'build') + '"><div class="row between"><b>' + esc(L.phaseLabel(p)) + '</b><button class="sm" data-act="editweek">Change</button></div>' +
+    return '<div class="banner phase ' + (dl ? 'deload' : 'build') + '"><div class="row between"><b>' + esc(phaseLabelNow(p)) + '</b><button class="sm" data-act="editweek">Change</button></div>' +
       '<div class="small">' + (dl ? 'Reset week: weights about 10% lighter and one set fewer. Recover, move well, no grinding.' : p.week === 1 ? 'Calibration week: find your weights on the “find your level” lifts.' : 'Build week: follow the coach and add reps or weight.') +
       (need ? ' · ' + Math.min(done, need) + '/' + need + ' sessions this week' : '') + (state.settings.autoPhase ? '' : ' · auto-advance off') + '</div></div>';
   }
@@ -253,8 +262,8 @@
     });
     clampDay();
     var nd = days()[state.nextDayIdx];
-    if (lastFinish && lastFinish.adv) h += '<div class="banner info">' + (lastFinish.adv.newBlock ? '🚀 <b>Block ' + phase().block + ' starts!</b> Starting weights raised on ' + lastFinish.adv.raised + ' exercises (see Profile → Coach change log, you can undo).' : '✅ Week complete, moved on to <b>' + esc(L.phaseLabel(phase())) + '</b>.') + '</div>';
-    h += '<p>Next up: <b class="acc">' + esc(L.phaseLabel(phase())) + ' · ' + esc(nd ? nd.name : '') + '</b></p><button class="primary big full" data-act="closemodal">Done</button>';
+    if (lastFinish && lastFinish.adv) h += '<div class="banner info">' + (lastFinish.adv.newBlock ? '🚀 <b>Block ' + phase().block + ' starts!</b> Starting weights raised on ' + lastFinish.adv.raised + ' exercises (see Profile → Coach change log, you can undo).' : '✅ Week complete, moved on to <b>' + esc(phaseLabelNow()) + '</b>.') + '</div>';
+    h += '<p>Next up: <b class="acc">' + esc(phaseLabelNow()) + ' · ' + esc(nd ? nd.name : '') + '</b></p><button class="primary big full" data-act="closemodal">Done</button>';
     openModal(h); render();
   }
 
@@ -336,7 +345,7 @@
     var today = sod(Date.now()), mon = mondayOf(today), sel = ui.selDate != null ? ui.selDate : today;
     var h = '';
     if (state.sessions.length && Date.now() - state.lastBackup > 7 * DAY) h += '<div class="banner">💾 Your data only lives on this phone. <b>' + (state.lastBackup ? 'Last backup ' + fmtDate(state.lastBackup) + '.' : 'No backup yet.') + '</b> <a href="#" data-go="profile">Back up now →</a></div>';
-    h += '<div class="hello"><div class="row between"><h2>Hi ' + esc(state.settings.name || 'there') + ' 👋</h2><span class="chip">' + esc(L.phaseLabel(phase())) + '</span></div></div>';
+    h += '<div class="hello"><div class="row between"><h2>Hi ' + esc(state.settings.name || 'there') + ' 👋</h2><span class="chip">' + esc(phaseLabelNow()) + '</span></div></div>';
     if (days().length) h += phaseBannerHTML();
     h += '<div class="card" style="padding:8px 8px 10px"><div class="strip">';
     for (var i = 0; i < 7; i++) {
@@ -479,6 +488,7 @@
       '<div class="switch"><span>Beep when rest ends<br><small class="dim">3-2-1 ticks, then 3 beeps. iPhone: silent switch off, volume up.</small></span><button class="sm" data-act="testsound">Test sound</button><input type="checkbox" data-set="sound"' + (st.sound ? ' checked' : '') + '></div>' +
       '<div class="switch"><span>Auto-apply coach suggestions<br><small class="dim">Updates next session’s targets when you finish a workout</small></span><input type="checkbox" data-set="autoApply"' + (st.autoApply ? ' checked' : '') + '></div>' +
       '<div class="switch"><span>Auto-advance the week<br><small class="dim">When every day of the week is done</small></span><input type="checkbox" data-set="autoPhase"' + (st.autoPhase ? ' checked' : '') + '></div>' +
+      '<div class="switch"><span>Hold deload<br><small class="dim">Week 4 stays a build week at current weights. Turn off when you want the 10% light week.</small></span><input type="checkbox" data-set="holdDeload"' + (st.holdDeload ? ' checked' : '') + '></div>' +
       '<label>Rest length (seconds)</label><select data-set="restSecs">' + [45, 60, 90, 120, 150, 180, 240].map(function (s) { return '<option' + (st.restSecs === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
       '<label>Weight +/− step (kg)</label><select data-set="step">' + [1, 1.25, 2, 2.5, 5].map(function (s) { return '<option' + (st.step === s ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>' +
       '<button class="full" style="margin-top:12px" data-act="editweek">Change block / week / next workout</button></div>';
@@ -644,13 +654,13 @@
       return '<h2>Block, week &amp; next day</h2>' +
         '<div class="row between"><span>Block</span><div class="row"><button class="iconbtn" id="bk-">−</button><b style="font-size:22px;min-width:30px;text-align:center" id="bk-n">' + blk + '</b><button class="iconbtn" id="bk+">+</button></div></div>' +
         '<div class="row between" style="margin-top:8px"><span>Week of block</span><div class="row"><button class="iconbtn" id="wk-">−</button><b style="font-size:22px;min-width:30px;text-align:center" id="wk-n">' + wk + '</b><button class="iconbtn" id="wk+">+</button></div></div>' +
-        '<div class="dim small" style="margin-top:6px" id="wk-lbl">' + esc(L.phaseLabel({ block: blk, week: wk })) + (wk === L.PHASE_WEEKS ? ' – weights about 10% lighter, one set fewer' : '') + '</div>' +
+        '<div class="dim small" style="margin-top:6px" id="wk-lbl">' + esc(phaseLabelNow({ block: blk, week: wk })) + (wk === L.PHASE_WEEKS && !state.settings.holdDeload ? ' – weights about 10% lighter, one set fewer' : '') + '</div>' +
         '<label>Next session</label><div class="chips">' + days().map(function (d, i) { return '<button class="ch' + (i === di ? ' on' : '') + '" data-di="' + i + '">' + esc(d.name) + '</button>'; }).join('') + '</div>' +
         '<p class="small dim">Moving into a new block raises starting weights (+2.5kg upper / +5kg lower, or your best working weight). Undo any of it from Profile → Coach change log.</p>' +
         '<div class="row" style="margin-top:12px"><button class="primary grow" id="wk-save">Save</button><button id="wk-cancel">Cancel</button></div>';
     }
     function mount(m) {
-      function upd() { $('#bk-n', m).textContent = blk; $('#wk-n', m).textContent = wk; $('#wk-lbl', m).textContent = L.phaseLabel({ block: blk, week: wk }) + (wk === L.PHASE_WEEKS ? ' – weights about 10% lighter, one set fewer' : ''); }
+      function upd() { $('#bk-n', m).textContent = blk; $('#wk-n', m).textContent = wk; $('#wk-lbl', m).textContent = phaseLabelNow({ block: blk, week: wk }) + (wk === L.PHASE_WEEKS && !state.settings.holdDeload ? ' – weights about 10% lighter, one set fewer' : ''); }
       $('#bk-', m).onclick = function () { blk = Math.max(1, blk - 1); upd(); };
       $('#bk\\+', m).onclick = function () { blk++; upd(); };
       $('#wk-', m).onclick = function () { wk = Math.max(1, wk - 1); upd(); };
@@ -684,12 +694,12 @@
       if (a) cta = t.e < n - 1 ? '<button class="primary big" data-act="nextex">Next exercise ›</button>' : '<button class="primary big" data-act="finish">Finish workout</button>';
       else cta = '<button class="primary big" data-act="start" data-day="' + t.d + '">Start workout</button>';
     } else if (t && t.t === 'workout') {
-      var d2 = days()[t.d]; title = d2 ? d2.name : 'Workout'; sub = esc(L.phaseLabel(phase())); html = workoutHTML(t.d);
+      var d2 = days()[t.d]; title = d2 ? d2.name : 'Workout'; sub = esc(phaseLabelNow()); html = workoutHTML(t.d);
       cta = state.active && state.active.dayIdx === t.d ? '<button class="primary big" data-act="finish">Finish workout</button>' : '<button class="primary big" data-act="start" data-day="' + t.d + '">Start workout</button>';
       if (!d2 || !d2.exercises.length) cta = '';
     } else {
       var T = { home: ['Home', ''], calendar: ['Calendar', esc(state.program.name)], workouts: ['Workouts', ''], progress: ['Progress', ''], profile: ['Profile', ''] }[ui.tab];
-      title = T[0]; sub = days().length ? esc(L.phaseLabel(phase())) + (state.active ? ' · workout in progress' : '') : 'No programme yet';
+      title = T[0]; sub = days().length ? esc(phaseLabelNow()) + (state.active ? ' · workout in progress' : '') : 'No programme yet';
       html = ui.tab === 'home' ? homeHTML() : ui.tab === 'calendar' ? calTabHTML() : ui.tab === 'workouts' ? workoutsHTML() : ui.tab === 'progress' ? progressHTML() : profileHTML();
       if (state.active && ui.tab !== 'home') cta = '<button class="primary big" data-act="openworkout" data-day="' + state.active.dayIdx + '">Resume workout</button>';
     }
@@ -814,7 +824,7 @@
     var t = ev.target, a = state.active;
     if (t.id === 'progsel') { ui.progEx = t.value; render(); return; }
     if (t.id === 'progname') { state.program.name = t.value.trim() || 'My programme'; save(); return; }
-    if (t.dataset.set) { var k = t.dataset.set; state.settings[k] = t.type === 'checkbox' ? t.checked : k === 'name' ? t.value.trim() : (k === 'restSecs' ? parseInt(t.value, 10) : parseFloat(t.value)); save(); if (k === 'legsPaused') render(); return; }
+    if (t.dataset.set) { var k = t.dataset.set; state.settings[k] = t.type === 'checkbox' ? t.checked : k === 'name' ? t.value.trim() : (k === 'restSecs' ? parseInt(t.value, 10) : parseFloat(t.value)); save(); if (k === 'legsPaused' || k === 'holdDeload') render(); return; }
     if (t.dataset.f === 'dayname') { var d = days()[+t.closest('[data-d]').dataset.d]; d.name = t.value.trim() || d.name; save(); return; }
     if (t.dataset.f === 'dayweekday') { days()[+t.closest('[data-d]').dataset.d].weekday = +t.value; save(); return; }
     if (t.dataset.f === 'w' || t.dataset.f === 'r') {
