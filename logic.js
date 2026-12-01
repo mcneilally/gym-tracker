@@ -564,6 +564,24 @@
     return state;
   }
 
+  /* One-time migration: 1 Dec review – put curl and laterals back, treat friend chest session as the push day done, stay on this build week */
+  function review1201(state) {
+    if (!state) return state;
+    var days = (state.program || {}).days || [];
+    var changes = state.changes = state.changes || [];
+    (days).forEach(function (d) { (d.exercises || []).forEach(function (e) {
+      var want = null;
+      if (/Pull B/i.test(d.name || '') && /^single-arm cable curl$/i.test(e.name || '') && +e.weight === 17.5) want = 12.5;
+      else if (/Push A/i.test(d.name || '') && /^dumbbell lateral raise$/i.test(e.name || '') && +e.weight === 8) want = 10;
+      if (want == null) return;
+      var before = { weight: e.weight, reps: e.nextReps != null ? e.nextReps : e.repMin, sets: e.sets };
+      e.weight = want;
+      changes.push({ id: newId('c'), date: Date.now(), exId: e.id, exName: e.name, kind: 'corrected', source: 'coach', before: before, after: targetOf(e), undone: false });
+    }); });
+    for (var i = 0; i < days.length; i++) if (/Pull A/i.test(days[i].name || '')) { state.nextDayIdx = i; break; }
+    return state;
+  }
+
   /* One-time migration: round dumbbell targets down to even kg */
   function evenDumbbells(days, changes) {
     var out = [];
@@ -746,6 +764,6 @@
     applySuggestion: applySuggestion, isApplied: isApplied, describeChange: describeChange, bestWorkingWeight: bestWorkingWeight, nextBlockWeight: nextBlockWeight,
     builtinAlastairBlock1: builtinAlastairBlock1, pushPullDays: pushPullDays, migratePushPull: migratePushPull, legsBack: legsBack, machineLegs: machineLegs, visibleExercises: visibleExercises,
     historyFor: historyFor, suggestFor: suggestFor, metaOf: metaOf, applyForExercise: applyForExercise, applySessionSuggestions: applySessionSuggestions,
-    changeIsCurrent: changeIsCurrent, undoChange: undoChange, rolloverBlock: rolloverBlock, findExercise: findExercise, suggest: suggest, nextWeightFor: nextWeightFor, snapStacks: snapStacks, stackOf: stackOf, STACKS: STACKS, review1122: review1122, cableCurl: cableCurl, overheadCableExt: overheadCableExt, cablePushdown: cablePushdown, fixLateralRaise: fixLateralRaise, swapBentOverRow: swapBentOverRow, evenDumbbells: evenDumbbells, swapAlt: swapAlt, addFlyAlt: addFlyAlt, isDumbbell: isDumbbell, chestRow: chestRow, sessionE1RM: sessionE1RM, trend: trend, csvEscape: csvEscape };
+    changeIsCurrent: changeIsCurrent, undoChange: undoChange, rolloverBlock: rolloverBlock, findExercise: findExercise, suggest: suggest, nextWeightFor: nextWeightFor, snapStacks: snapStacks, stackOf: stackOf, STACKS: STACKS, review1122: review1122, review1201: review1201, cableCurl: cableCurl, overheadCableExt: overheadCableExt, cablePushdown: cablePushdown, fixLateralRaise: fixLateralRaise, swapBentOverRow: swapBentOverRow, evenDumbbells: evenDumbbells, swapAlt: swapAlt, addFlyAlt: addFlyAlt, isDumbbell: isDumbbell, chestRow: chestRow, sessionE1RM: sessionE1RM, trend: trend, csvEscape: csvEscape };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.GymLogic = api;
 })(typeof self !== 'undefined' ? self : this);

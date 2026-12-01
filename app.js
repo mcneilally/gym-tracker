@@ -76,6 +76,7 @@
     }
     if (!s.migrations.stacks1118) { L.snapStacks((s.program || {}).days, s.sessions, s.changes); s.migrations.stacks1118 = true; }
     if (!s.migrations.review1122) { L.review1122(s); s.migrations.review1122 = true; }
+    if (!s.migrations.review1201) { L.review1201(s); s.migrations.review1201 = true; }
     return s;
   }
   function load() { try { return normalise(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return defaults(); } }
